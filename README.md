@@ -1,0 +1,90 @@
+# Personal Expense Tracker
+
+## Project Overview
+Personal Expense Tracker is a web-based application developed using Python and Flask. It helps users manage monthly expenses, track spending, and maintain a monthly budget.
+
+## Technologies Used
+- Python
+- Flask
+- Flask-SQLAlchemy
+- SQLite
+- HTML
+- CSS
+- JavaScript
+
+## Features
+- Add new expenses
+- View expense history
+- Edit existing expenses
+- Delete expenses
+- Search expenses by title
+- Filter expenses by category
+- Filter expenses by date range
+- Set and update monthly budget
+- View total spending and remaining budget
+- View category-wise expense breakdown
+- Display highest spending category
+- Show warning when expenses exceed the budget
+
+## Expense Categories
+- Food
+- Travel
+- Shopping
+- Bills
+- Entertainment
+- Others
+
+## How to Run the Project
+
+1. Install Python.
+2. Open the project folder in VS Code.
+3. Open the terminal.
+4. Activate the virtual environment:
+
+   Windows PowerShell:
+   .\venv\Scripts\Activate.ps1
+
+5. Install dependencies:
+
+   python -m pip install -r requirements.txt
+
+6. Run the application:
+
+   python app.py
+
+7. Open your browser and visit:
+
+   http://127.0.0.1:5000
+
+## Database
+SQLite is used to store expense records and monthly budget information.
+
+## Testing
+Testing details and test results are documented in TESTING.md.
+
+## Assumptions
+- Expenses are recorded in Indian Rupees (INR).
+- Users enter valid expense dates.
+- Each expense belongs to one predefined category.
+- The monthly budget is entered by the user.
+
+## Handling Duplicate Expenses
+The application allows users to add expenses with the same title. Each expense is stored as a separate record, so legitimate repeated purchases are supported.
+
+## Budget Reduction
+If the monthly budget is reduced below the total expenses, the application displays an overspending warning.
+
+## Future Improvements
+- Add user login and registration.
+- Add charts and graphical reports.
+- Export expense reports to PDF or Excel.
+- Add recurring expense tracking.
+
+## Most Challenging Part
+Implementing expense search, filtering, database operations, and automatic budget calculations was challenging. I tested each feature using sample expenses and corrected issues during development.
+
+## AI Usage Disclosure
+AI assistance was used for guidance, debugging support, and understanding parts of the development process. The project was tested locally.
+
+## Author
+BTech Information Technology Graduate
