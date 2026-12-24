@@ -93,7 +93,13 @@ If the monthly budget is reduced below the total expenses, the application displ
 Implementing expense search, filtering, database operations, and automatic budget calculations was challenging. I tested each feature using sample expenses and corrected issues during development.
 
 ## AI Usage Disclosure
-AI assistance was used for guidance, debugging support, and understanding parts of the development process. The project was tested locally.
+AI assistance was used to assist with code generation, application development, debugging, and documentation.
+
+With AI guidance, I incorporated and modified code in app.py, HTML templates, CSS, and README documentation.
+
+I manually tested expense creation, editing, deletion, search, filtering, budget calculations, and input validation.
+
+I also downloaded the repository from GitHub, installed the dependencies in a fresh virtual environment, and verified the application's functionality.
 
 ## Author
 BTech Information Technology Graduate
