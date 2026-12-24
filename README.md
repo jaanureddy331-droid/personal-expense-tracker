@@ -44,26 +44,27 @@ Personal Expense Tracker is a web-based application developed using Python and F
 ## How to Run the Project
 
 1. Install Python.
-2. Open the project folder in VS Code.
-3. Open the terminal.
-4. Activate the virtual environment:
 
-   Windows PowerShell:
+2. Download or clone the GitHub repository.
+
+3. Open Command Prompt in the project folder.
+
+4. Create a virtual environment:
    python -m venv venv
-   .\venv\Scripts\Activate.ps1
 
-5. Install dependencies:
+5. Activate the virtual environment:
+   venv\Scripts\activate
 
+6. Install dependencies:
    python -m pip install -r requirements.txt
 
-6. Run the application:
-
-   python app.py
+7. Run the application:
+   python -m flask --app app run --port 5000
 
 8. Open your browser and visit:
-
    http://127.0.0.1:5000
 
+9. Keep the terminal running while using the application.
 ## Database
 SQLite is used to store expense records and monthly budget information.
 
