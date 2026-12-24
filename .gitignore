@@ -1,0 +1,22 @@
+# Virtual environment
+venv/
+.venv/
+
+# Python cache
+_pycache_/
+*.pyc
+
+# Local database
+instance/
+*.db
+*.sqlite3
+
+# Backup files
+app_backup.py
+app_fixed_py.py
+
+# Environment variables
+.env
+
+# Editor settings
+.vscode/

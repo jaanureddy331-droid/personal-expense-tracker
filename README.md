@@ -88,3 +88,11 @@ AI assistance was used for guidance, debugging support, and understanding parts 
 
 ## Author
 BTech Information Technology Graduate
+
+## Project Screenshots
+
+The screenshots demonstrate the application's
+features, expense management, monthly budget,
+search and filtering, and responsive design.
+
+[View Project Screenshots](screenshots/)

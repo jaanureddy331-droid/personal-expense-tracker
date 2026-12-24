@@ -1,12 +1,16 @@
-from flask import Flask, render_template, request, redirect, url_for, flash
-from flask_sqlalchemy import SQLAlchemy
-from datetime import datetime, date
+import os
+from datetime import date
 from decimal import Decimal, InvalidOperation
+
+from flask import Flask, flash, redirect, render_template, request, url_for
+from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import func
 
 app = Flask(__name__)
-app.config["SECRET_KEY"] = "expense-tracker-secret"
-app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///expenses.db"
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-only-change-me")
+app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
+    "DATABASE_URL", "sqlite:///expenses.db"
+)
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
 db = SQLAlchemy(app)
@@ -15,6 +19,8 @@ CATEGORIES = [
     "Food", "Travel", "Shopping",
     "Bills", "Entertainment", "Others"
 ]
+DEFAULT_BUDGET = Decimal("5000.00")
+MAX_AMOUNT = Decimal("99999999.99")  # Numeric(10, 2) maximum
 
 
 class Expense(db.Model):
@@ -31,64 +37,127 @@ class Budget(db.Model):
     amount = db.Column(db.Numeric(10, 2), nullable=False)
 
 
+def parse_positive_money(value):
+    """Return a valid positive monetary amount."""
+    try:
+        amount = Decimal((value or "").strip())
+
+        if not amount.is_finite() or amount <= 0 or amount > MAX_AMOUNT:
+            raise ValueError(
+                "Amount must be positive and within the supported limit."
+            )
+
+        rounded = amount.quantize(Decimal("0.01"))
+
+        if amount != rounded:
+            raise ValueError(
+                "Amount must have no more than two decimal places."
+            )
+
+        return rounded
+
+    except (InvalidOperation, AttributeError):
+        raise ValueError("Enter a valid amount.") from None
+   
+
+
+def parse_iso_date(value):
+    try:
+        return date.fromisoformat((value or "").strip())
+    except (ValueError, AttributeError):
+        raise ValueError("Enter a valid date.") from None
+
+
+def month_bounds(reference_date=None):
+    """Return [first day of month, first day of next month)."""
+    today = reference_date or date.today()
+    start = today.replace(day=1)
+    if start.month == 12:
+        end = date(start.year + 1, 1, 1)
+    else:
+        end = date(start.year, start.month + 1, 1)
+    return start, end
+
+
 def get_budget():
     budget = db.session.get(Budget, 1)
     if budget is None:
-        budget = Budget(id=1, amount=Decimal("5000.00"))
+        budget = Budget(id=1, amount=DEFAULT_BUDGET)
         db.session.add(budget)
         db.session.commit()
-    return budget.amount
+    return Decimal(str(budget.amount))
 
 
 @app.route("/")
 def index():
     search = request.args.get("search", "").strip()
     category = request.args.get("category", "")
-    start_date = request.args.get("start_date", "")
-    end_date = request.args.get("end_date", "")
+    start_date_text = request.args.get("start_date", "").strip()
+    end_date_text = request.args.get("end_date", "").strip()
 
-    query = Expense.query
+    # Filters affect the history table only, not the monthly budget summary.
+    history_query = Expense.query
 
     if search:
-        query = query.filter(Expense.title.ilike(f"%{search}%"))
-
-    if category in CATEGORIES:
-        query = query.filter_by(category=category)
-
-    if start_date:
-        try:
-            query = query.filter(
-                Expense.expense_date >= date.fromisoformat(start_date)
-            )
-        except ValueError:
-            flash("Invalid start date.", "error")
-
-    if end_date:
-        try:
-            query = query.filter(
-                Expense.expense_date <= date.fromisoformat(end_date)
-            )
-        except ValueError:
-            flash("Invalid end date.", "error")
-
-    expenses = query.order_by(Expense.expense_date.desc()).all()
-
-    total = db.session.query(
-        func.coalesce(func.sum(Expense.amount), 0)
-    ).scalar()
-    total = Decimal(str(total))
-
-    count = Expense.query.count()
-    budget = get_budget()
-    remaining = budget - total
-
-    category_totals = {}
-    for item in Expense.query.all():
-        category_totals[item.category] = (
-            category_totals.get(item.category, Decimal("0.00"))
-            + item.amount
+        history_query = history_query.filter(
+            Expense.title.ilike(f"%{search}%")
         )
 
+    if category:
+        if category in CATEGORIES:
+            history_query = history_query.filter_by(category=category)
+        else:
+            flash("Invalid category filter was ignored.", "error")
+
+    try:
+        start_date = parse_iso_date(start_date_text) if start_date_text else None
+        end_date = parse_iso_date(end_date_text) if end_date_text else None
+        if start_date and end_date and start_date > end_date:
+            raise ValueError("The start date cannot be after the end date.")
+    except ValueError as error:
+        flash(str(error), "error")
+        start_date = end_date = None
+        start_date_text = end_date_text = ""
+
+    if start_date:
+        history_query = history_query.filter(Expense.expense_date >= start_date)
+    if end_date:
+        history_query = history_query.filter(Expense.expense_date <= end_date)
+
+    expenses = history_query.order_by(
+        Expense.expense_date.desc(), Expense.id.desc()
+    ).all()
+
+    # Monthly totals use only the current calendar month.
+    month_start, next_month_start = month_bounds()
+    monthly_query = Expense.query.filter(
+        Expense.expense_date >= month_start,
+        Expense.expense_date < next_month_start
+    )
+
+    total_value = db.session.query(
+        func.coalesce(func.sum(Expense.amount), 0)
+    ).filter(
+        Expense.expense_date >= month_start,
+        Expense.expense_date < next_month_start
+    ).scalar()
+    total = Decimal(str(total_value or 0)).quantize(Decimal("0.01"))
+    count = monthly_query.count()
+
+    budget = get_budget()
+    remaining = (budget - total).quantize(Decimal("0.01"))
+
+    category_rows = db.session.query(
+        Expense.category, func.sum(Expense.amount)
+    ).filter(
+        Expense.expense_date >= month_start,
+        Expense.expense_date < next_month_start
+    ).group_by(Expense.category).all()
+
+    category_totals = {
+        name: Decimal(str(amount)).quantize(Decimal("0.01"))
+        for name, amount in category_rows
+    }
     highest_category = (
         max(category_totals, key=category_totals.get)
         if category_totals else "None"
@@ -106,45 +175,51 @@ def index():
         categories=CATEGORIES,
         search=search,
         selected_category=category,
-        start_date=start_date,
-        end_date=end_date
+        start_date=start_date_text,
+        end_date=end_date_text,
     )
 
 
 @app.route("/add", methods=["POST"])
 def add_expense():
     title = request.form.get("title", "").strip()
-    amount_text = request.form.get("amount", "").strip()
     category = request.form.get("category", "")
-    date_text = request.form.get("expense_date", "")
     description = request.form.get("description", "").strip()
 
     if not title:
         flash("Please enter an expense title.", "error")
         return redirect(url_for("index"))
-
+    if len(title) > 100:
+        flash("Expense title must be 100 characters or fewer.", "error")
+        return redirect(url_for("index"))
     if category not in CATEGORIES:
         flash("Please select a valid category.", "error")
         return redirect(url_for("index"))
-
-    try:
-        amount = Decimal(amount_text)
-        if not amount.is_finite() or amount <= 0:
-            raise InvalidOperation
-        expense_date = date.fromisoformat(date_text)
-    except (InvalidOperation, ValueError):
-        flash("Enter a valid positive amount and date.", "error")
+    if len(description) > 250:
+        flash("Description must be 250 characters or fewer.", "error")
         return redirect(url_for("index"))
 
-    expense = Expense(
+    try:
+        amount = parse_positive_money(request.form.get("amount"))
+        expense_date = parse_iso_date(request.form.get("expense_date"))
+
+
+        if expense_date > date.today():
+            raise ValueError(
+                "Future dates are not allowed. Please select today or an earlier date."
+            )
+
+    except ValueError as error:
+        flash(str(error), "error")
+        return redirect(url_for("index"))
+
+    db.session.add(Expense(
         title=title,
         amount=amount,
         category=category,
         expense_date=expense_date,
-        description=description
-    )
-
-    db.session.add(expense)
+        description=description,
+    ))
     db.session.commit()
     flash("Expense added successfully!", "success")
     return redirect(url_for("index"))
@@ -156,22 +231,32 @@ def edit_expense(expense_id):
 
     if request.method == "POST":
         title = request.form.get("title", "").strip()
-        amount_text = request.form.get("amount", "").strip()
         category = request.form.get("category", "")
-        date_text = request.form.get("expense_date", "")
         description = request.form.get("description", "").strip()
 
-        if not title or category not in CATEGORIES:
-            flash("Enter a title and valid category.", "error")
+        if not title or len(title) > 100:
+            flash("Enter a title of 1 to 100 characters.", "error")
+            return redirect(url_for("edit_expense", expense_id=expense.id))
+
+        if category not in CATEGORIES:
+            flash("Please select a valid category.", "error")
+            return redirect(url_for("edit_expense", expense_id=expense.id))
+
+        if len(description) > 250:
+            flash("Description must be 250 characters or fewer.", "error")
             return redirect(url_for("edit_expense", expense_id=expense.id))
 
         try:
-            amount = Decimal(amount_text)
-            if not amount.is_finite() or amount <= 0:
-                raise InvalidOperation
-            expense_date = date.fromisoformat(date_text)
-        except (InvalidOperation, ValueError):
-            flash("Enter a valid positive amount and date.", "error")
+            amount = parse_positive_money(request.form.get("amount"))
+            expense_date = parse_iso_date(request.form.get("expense_date"))
+
+            if expense_date > date.today():
+                raise ValueError(
+                    "Future dates are not allowed. Please select today or an earlier date."
+                )
+
+        except ValueError as error:
+            flash(str(error), "error")
             return redirect(url_for("edit_expense", expense_id=expense.id))
 
         expense.title = title
@@ -184,11 +269,7 @@ def edit_expense(expense_id):
         flash("Expense updated successfully!", "success")
         return redirect(url_for("index"))
 
-    return render_template(
-        "edit.html", expense=expense, categories=CATEGORIES
-    )
-
-
+    return render_template("edit.html", expense=expense, categories=CATEGORIES)
 @app.route("/delete/<int:expense_id>", methods=["POST"])
 def delete_expense(expense_id):
     expense = db.get_or_404(Expense, expense_id)
@@ -201,11 +282,9 @@ def delete_expense(expense_id):
 @app.route("/budget", methods=["POST"])
 def update_budget():
     try:
-        amount = Decimal(request.form.get("budget", ""))
-        if not amount.is_finite() or amount <= 0:
-            raise InvalidOperation
-    except InvalidOperation:
-        flash("Enter a valid positive budget.", "error")
+        amount = parse_positive_money(request.form.get("budget"))
+    except ValueError as error:
+        flash("Enter a valid positive budget. " + str(error), "error")
         return redirect(url_for("index"))
 
     budget = db.session.get(Budget, 1)
@@ -226,4 +305,5 @@ with app.app_context():
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    debug_enabled = os.environ.get("FLASK_DEBUG", "").lower() in {"1", "true", "yes"}
+    app.run(debug=debug_enabled)
