@@ -11,7 +11,14 @@ Personal Expense Tracker is a web-based application developed using Python and F
 - HTML
 - CSS
 - JavaScript
+## Reasons for Choosing Technologies
 
+- Python: Simple, readable and suitable for application development.
+- Flask: Lightweight framework for building web applications.
+- SQLAlchemy: Simplifies database operations and management.
+- SQLite: Lightweight database that requires no separate database server.
+- HTML: Provides the structure of the web pages.
+- CSS: Creates a clean and user-friendly interface.
 ## Features
 - Add new expenses
 - View expense history
@@ -42,6 +49,7 @@ Personal Expense Tracker is a web-based application developed using Python and F
 4. Activate the virtual environment:
 
    Windows PowerShell:
+   python -m venv venv
    .\venv\Scripts\Activate.ps1
 
 5. Install dependencies:
@@ -52,7 +60,7 @@ Personal Expense Tracker is a web-based application developed using Python and F
 
    python app.py
 
-7. Open your browser and visit:
+8. Open your browser and visit:
 
    http://127.0.0.1:5000
 
@@ -96,3 +104,11 @@ features, expense management, monthly budget,
 search and filtering, and responsive design.
 
 [View Project Screenshots](screenshots/)
+
+## Known Issues and Limitations
+
+- The application is designed for single-user local use.
+- User authentication is not implemented.
+- Duplicate expenses are not automatically detected.
+- Automated tests are not included, but manual functional testing has been completed.
+- Cloud deployment is not currently included.
